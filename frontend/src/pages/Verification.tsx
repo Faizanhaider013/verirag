@@ -10,6 +10,7 @@ import Page from "@/components/common/Page";
 import Modal from "@/components/common/Modal";
 import CopyButton from "@/components/common/CopyButton";
 import EmptyState from "@/components/common/EmptyState";
+import LiveCheck from "@/components/verification/LiveCheck";
 import { mockVerifications } from "@/data/mockVerifications";
 import type { VerificationRecord } from "@/types";
 import { cn, formatDateTime, shortHash, timeAgo } from "@/utils/format";
@@ -68,8 +69,13 @@ export default function Verification() {
         </p>
       </header>
 
+      {/* Live, functional integrity check */}
+      <div className="mt-8">
+        <LiveCheck />
+      </div>
+
       {/* Compact stats */}
-      <div className="mt-8 grid grid-cols-2 gap-x-8 gap-y-6 border-y border-line py-6 lg:grid-cols-4">
+      <div className="mt-10 grid grid-cols-2 gap-x-8 gap-y-6 border-y border-line py-6 lg:grid-cols-4">
         {stats.map((s) => (
           <div key={s.label}>
             <p className="text-[13px] text-muted">{s.label}</p>
@@ -85,8 +91,11 @@ export default function Verification() {
         ))}
       </div>
 
+      {/* History */}
+      <p className="overline mt-10">Verification history</p>
+
       {/* Controls */}
-      <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
           <input

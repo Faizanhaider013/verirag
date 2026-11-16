@@ -9,12 +9,13 @@ import {
   Blocks,
   Database,
   ShieldCheck,
-  Info,
+  AlertTriangle,
 } from "lucide-react";
 import Page from "@/components/common/Page";
 import CopyButton from "@/components/common/CopyButton";
 import { documentCategories } from "@/data/mockDocuments";
-import { fakeHashFromName, fakeTxId } from "@/services/mockApi";
+import { fakeTxId } from "@/services/mockApi";
+import { sha256File, cryptoAvailable } from "@/utils/crypto";
 import { cn, formatKb } from "@/utils/format";
 
 type StepState = "idle" | "active" | "done";
@@ -29,6 +30,7 @@ const steps = [
 interface Picked {
   name: string;
   sizeKb: number;
+  raw: File;
 }
 
 export default function Register() {
@@ -41,6 +43,7 @@ export default function Register() {
   const [approved, setApproved] = useState(false);
   const [states, setStates] = useState<StepState[]>(steps.map(() => "idle"));
   const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ hash: string; txId: string } | null>(
     null,
   );
@@ -48,9 +51,14 @@ export default function Register() {
 
   function pick(f: File | undefined) {
     if (!f) return;
-    setFile({ name: f.name, sizeKb: Math.max(1, Math.round(f.size / 1024)) });
+    setFile({
+      name: f.name,
+      sizeKb: Math.max(1, Math.round(f.size / 1024)),
+      raw: f,
+    });
     if (!title) setTitle(f.name.replace(/\.[^.]+$/, ""));
     setResult(null);
+    setError(null);
     setStates(steps.map(() => "idle"));
   }
 
@@ -58,16 +66,33 @@ export default function Register() {
     if (!file || !approved || running) return;
     setRunning(true);
     setResult(null);
+    setError(null);
     const next: StepState[] = steps.map(() => "idle");
-    for (let i = 0; i < steps.length; i++) {
-      next[i] = "active";
-      setStates([...next]);
-      await new Promise((r) => setTimeout(r, 800)); // simulated latency
-      next[i] = "done";
-      setStates([...next]);
+    let hash = "";
+    try {
+      for (let i = 0; i < steps.length; i++) {
+        next[i] = "active";
+        setStates([...next]);
+        if (i === 1) {
+          // Step 2: compute the *real* SHA-256 of the uploaded file bytes.
+          hash = await sha256File(file.raw);
+        } else {
+          await new Promise((r) => setTimeout(r, 650)); // simulated latency
+        }
+        next[i] = "done";
+        setStates([...next]);
+      }
+      setResult({ hash, txId: fakeTxId() });
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not compute the document fingerprint.",
+      );
+      setStates(steps.map((_, i) => (next[i] === "done" ? "done" : "idle")));
+    } finally {
+      setRunning(false);
     }
-    setResult({ hash: fakeHashFromName(file.name), txId: fakeTxId() });
-    setRunning(false);
   }
 
   function reset() {
@@ -77,6 +102,7 @@ export default function Register() {
     setVersion("1.0");
     setApproved(false);
     setResult(null);
+    setError(null);
     setRunning(false);
     setStates(steps.map(() => "idle"));
   }
@@ -96,10 +122,18 @@ export default function Register() {
       </header>
 
       <div className="mt-6 flex items-start gap-2 rounded-xl border border-indigo/15 bg-indigo-50 px-4 py-3 text-sm text-indigo-700">
-        <Info className="mt-0.5 h-4 w-4 shrink-0" />
+        <Fingerprint className="mt-0.5 h-4 w-4 shrink-0" />
         <span>
-          Prototype mode — the SHA-256 fingerprint and blockchain registration
-          below are simulated on the client. No real transaction is sent.
+          The <span className="font-semibold">SHA-256 fingerprint is computed
+          for real</span> from your file's bytes, right here in the browser — the
+          same hash a backend would produce. Only the blockchain transaction is
+          simulated; no real transaction is sent.
+          {!cryptoAvailable() && (
+            <span className="mt-1 block font-medium text-garnet">
+              Note: secure crypto is unavailable in this context, so hashing may
+              not work. Open the app over https or localhost.
+            </span>
+          )}
         </span>
       </div>
 
@@ -297,13 +331,22 @@ export default function Register() {
               })}
             </ol>
 
+            {error && (
+              <div className="mt-5 flex items-start gap-2 rounded-xl border border-garnet/25 bg-garnet-soft p-4 text-sm text-garnet animate-fade-in">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
             {result && (
               <div className="mt-5 space-y-3 rounded-xl border border-emerald/20 bg-emerald-soft p-4 animate-fade-in">
                 <p className="flex items-center gap-2 text-sm font-semibold text-emerald">
-                  <Check className="h-4 w-4" /> Registered (simulated)
+                  <Check className="h-4 w-4" /> Registered · fingerprint is real
                 </p>
                 <div>
-                  <p className="text-[11px] text-graphite/60">SHA-256</p>
+                  <p className="text-[11px] text-graphite/60">
+                    SHA-256 · computed from file bytes
+                  </p>
                   <div className="mt-1 flex items-center justify-between gap-2">
                     <code className="mono break-all text-graphite">
                       {result.hash}

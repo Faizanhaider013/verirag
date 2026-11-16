@@ -125,6 +125,24 @@ export default function Home() {
             </button>
           ))}
         </div>
+
+        {/* Quick actions — the real, working integrity flows */}
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Link
+            to="/register"
+            className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1.5 text-[13px] font-medium text-indigo transition-colors hover:bg-lavender"
+          >
+            <FileText className="h-3.5 w-3.5" />
+            Register a document
+          </Link>
+          <Link
+            to="/verification"
+            className="inline-flex items-center gap-1.5 rounded-full bg-emerald-soft px-3 py-1.5 text-[13px] font-medium text-emerald transition-colors hover:brightness-[0.97]"
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Verify a file
+          </Link>
+        </div>
       </div>
 
       {/* Metrics */}
