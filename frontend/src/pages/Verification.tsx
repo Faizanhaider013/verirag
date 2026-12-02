@@ -11,6 +11,7 @@ import Modal from "@/components/common/Modal";
 import CopyButton from "@/components/common/CopyButton";
 import EmptyState from "@/components/common/EmptyState";
 import LiveCheck from "@/components/verification/LiveCheck";
+import TamperDemo from "@/components/verification/TamperDemo"; // NEW: tampering demo
 import { mockVerifications } from "@/data/mockVerifications";
 import type { VerificationRecord } from "@/types";
 import { cn, formatDateTime, shortHash, timeAgo } from "@/utils/format";
@@ -72,6 +73,11 @@ export default function Verification() {
       {/* Live, functional integrity check */}
       <div className="mt-8">
         <LiveCheck />
+      </div>
+
+      {/* NEW: tampering demo (register, edit, detect) */}
+      <div className="mt-6">
+        <TamperDemo />
       </div>
 
       {/* Compact stats */}
