@@ -1,6 +1,7 @@
 import {
   ShieldCheck,
   ShieldAlert,
+  Clock,
   FileText,
   ExternalLink,
   X,
@@ -38,6 +39,7 @@ export default function SourceInspector({
 }) {
   const doc = mockDocuments.find((d) => d.id === citation.documentId);
   const verified = citation.status === "verified";
+  const pending = citation.status === "pending";
 
   return (
     <div className="flex h-full flex-col">
@@ -69,18 +71,26 @@ export default function SourceInspector({
         <div
           className={cn(
             "flex items-center gap-3 rounded-xl border px-4 py-3",
-            verified
-              ? "border-emerald/20 bg-emerald-soft"
-              : "border-garnet/25 bg-garnet-soft",
+            pending
+              ? "border-line bg-ivory"
+              : verified
+                ? "border-emerald/20 bg-emerald-soft"
+                : "border-garnet/25 bg-garnet-soft",
           )}
         >
           <span
             className={cn(
               "flex h-9 w-9 items-center justify-center rounded-full",
-              verified ? "bg-emerald text-white" : "bg-garnet text-white",
+              pending
+                ? "bg-muted text-white"
+                : verified
+                  ? "bg-emerald text-white"
+                  : "bg-garnet text-white",
             )}
           >
-            {verified ? (
+            {pending ? (
+              <Clock className="h-4.5 w-4.5" style={{ width: 18, height: 18 }} />
+            ) : verified ? (
               <ShieldCheck className="h-4.5 w-4.5" style={{ width: 18, height: 18 }} />
             ) : (
               <ShieldAlert className="h-4.5 w-4.5" style={{ width: 18, height: 18 }} />
@@ -90,54 +100,68 @@ export default function SourceInspector({
             <p
               className={cn(
                 "text-sm font-semibold",
-                verified ? "text-emerald" : "text-garnet",
+                pending ? "text-graphite" : verified ? "text-emerald" : "text-garnet",
               )}
             >
-              {verified ? "Integrity verified" : "Integrity check failed"}
+              {pending
+                ? "Not linked to a blockchain record"
+                : verified
+                  ? "Integrity verified"
+                  : "Integrity check failed"}
             </p>
             <p className="text-xs text-graphite/70">
-              {verified
-                ? "Current hash matches the on-chain record."
-                : "Current hash differs from the on-chain record."}
+              {pending
+                ? "This source hasn't been registered through the Documents module yet."
+                : verified
+                  ? "Current hash matches the on-chain record."
+                  : "Current hash differs from the on-chain record."}
             </p>
           </div>
         </div>
 
         {/* Integrity visualization */}
-        <div>
-          <p className="overline mb-2">Integrity</p>
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <span className="w-16 shrink-0 text-xs text-muted">On-chain</span>
-              <div className="h-1.5 flex-1 rounded-full bg-emerald/70" />
+        {!pending && (
+          <div>
+            <p className="overline mb-2">Integrity</p>
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <span className="w-16 shrink-0 text-xs text-muted">On-chain</span>
+                <div className="h-1.5 flex-1 rounded-full bg-emerald/70" />
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="w-16 shrink-0 text-xs text-muted">Current</span>
+                <div
+                  className={cn(
+                    "h-1.5 flex-1 rounded-full",
+                    verified ? "bg-emerald/70" : "bg-garnet/70",
+                  )}
+                />
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="w-16 shrink-0 text-xs text-muted">Current</span>
-              <div
-                className={cn(
-                  "h-1.5 flex-1 rounded-full",
-                  verified ? "bg-emerald/70" : "bg-garnet/70",
-                )}
-              />
+            <div className="mt-3 rounded-xl border border-line bg-ivory p-3">
+              <p className="mb-1 text-[11px] text-muted">SHA-256 fingerprint</p>
+              <div className="flex items-center justify-between gap-2">
+                <code className="mono break-all text-graphite">
+                  {citation.hash}
+                </code>
+                <CopyButton value={citation.hash} />
+              </div>
             </div>
           </div>
-          <div className="mt-3 rounded-xl border border-line bg-ivory p-3">
-            <p className="mb-1 text-[11px] text-muted">SHA-256 fingerprint</p>
-            <div className="flex items-center justify-between gap-2">
-              <code className="mono break-all text-graphite">
-                {citation.hash}
-              </code>
-              <CopyButton value={citation.hash} />
-            </div>
-          </div>
-        </div>
+        )}
 
-        {/* Blockchain record */}
+        {/* Source metadata */}
         <div>
-          <p className="overline mb-1">Blockchain record (simulated)</p>
+          <p className="overline mb-1">
+            {pending ? "Source metadata" : "Blockchain record (simulated)"}
+          </p>
           <div className="divide-y divide-line rounded-xl border border-line bg-paper px-3">
             <Field label="Document ID">{citation.documentId}</Field>
             <Field label="Version">v{citation.version}</Field>
+            {citation.page !== undefined && (
+              <Field label="Page">{citation.page}</Field>
+            )}
+            {citation.chunkId && <Field label="Chunk">{citation.chunkId}</Field>}
             {doc && (
               <>
                 <Field label="Transaction">

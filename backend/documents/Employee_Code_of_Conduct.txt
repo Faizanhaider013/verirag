@@ -1,0 +1,28 @@
+Employee Code of Conduct
+Version 3.0 — Synthetic sample document for VeriRAG prototype testing.
+
+Purpose. This document sets the standards of professional behavior,
+ethics, and conflict-of-interest rules expected of all staff.
+
+Professional conduct. Employees are expected to treat colleagues,
+clients, and partners with respect, and to act honestly in all business
+dealings.
+
+Conflicts of interest. Employees must disclose any personal, financial,
+or familial relationship that could reasonably be seen to influence
+their professional judgment, before participating in a related
+business decision.
+
+Remote work conduct. Employees working remotely must maintain the same
+standards of professionalism and confidentiality as in the office,
+protect confidential information on home networks, and remain reachable
+during agreed core hours.
+
+Confidential information. Employees must not disclose confidential
+business information, trade secrets, or customer data to any
+unauthorized party, during or after their employment.
+
+Reporting violations. Suspected violations of this code must be
+reported to Human Resources or through the anonymous ethics hotline.
+Retaliation against anyone who reports a violation in good faith is
+strictly prohibited.

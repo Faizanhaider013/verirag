@@ -65,6 +65,8 @@ export interface Citation {
   hash: string;
   status: VerificationStatus;
   excerpt?: string;
+  page?: number;
+  chunkId?: string;
 }
 
 export interface ChatMessage {

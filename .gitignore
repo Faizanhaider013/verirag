@@ -39,6 +39,8 @@ ENV/
 *.index
 faiss_index/
 embeddings/
+backend/data/
+backend/storage/
 
 # ---------- Hardhat / Solidity ----------
 artifacts/
@@ -56,3 +58,4 @@ contracts/ignition/deployments/
 *.swp
 .DS_Store
 Thumbs.db
+.claude/ 

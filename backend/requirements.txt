@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+pydantic
+python-dotenv
+google-generativeai
+openai
+pypdf
+python-docx
+python-multipart
+numpy

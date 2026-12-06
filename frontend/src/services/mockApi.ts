@@ -1,18 +1,16 @@
-// Mock service layer for the VeriRAG prototype.
+// Service layer for the VeriRAG prototype.
 //
-// IMPORTANT: Every function here returns synthetic data from local mock files.
-// No real backend, RAG pipeline, or blockchain is contacted. These functions are
-// shaped to mirror a future FastAPI client so the UI can be wired to a real
-// backend later with minimal changes.
+// Most functions here still return synthetic data from local mock files —
+// the blockchain side (registration, verification, transactions) is
+// simulated client-side, as described in the README.
+//
+// askQuestion() and uploadDocumentForIndexing() are real: they call the
+// FastAPI backend's RAG pipeline (document ingestion + retrieval + LLM).
 
 import { mockDocuments } from "@/data/mockDocuments";
 import { mockTransactions } from "@/data/mockTransactions";
 import { mockVerifications } from "@/data/mockVerifications";
-import {
-  cannedAnswers,
-  defaultAnswer,
-  mockConversations,
-} from "@/data/mockChats";
+import { mockConversations } from "@/data/mockChats";
 import {
   dashboardStats,
   registrationsByMonth,
@@ -22,6 +20,7 @@ import {
 import type {
   BlockchainTransaction,
   ChatMessage,
+  Citation,
   Conversation,
   DashboardStats,
   SystemHealthItem,
@@ -31,6 +30,8 @@ import type {
 
 /** Artificial latency so loading states are visible in the prototype. */
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
 
 export async function getDocuments(): Promise<VeriDocument[]> {
   await delay(250);
@@ -74,22 +75,89 @@ export async function getConversations(): Promise<Conversation[]> {
   return mockConversations;
 }
 
+interface BackendCitation {
+  documentId: string;
+  documentName: string;
+  version?: string;
+  page?: number;
+  chunkId?: string;
+  excerpt?: string;
+}
+
 /**
- * Produce a canned assistant reply for a question, including per-document
- * citations with their own verification status. Purely frontend simulation.
+ * Ask the real backend RAG pipeline. It searches every indexed document
+ * (seed samples and anything uploaded through Register) and returns an
+ * answer grounded in the retrieved chunks, with citations built from
+ * that same retrieved metadata — never invented by the LLM.
  */
 export async function askQuestion(question: string): Promise<ChatMessage> {
-  await delay(650);
-  const q = question.toLowerCase();
-  const hit = cannedAnswers.find((a) => a.match.some((m) => q.includes(m)));
-  const answer = hit ?? defaultAnswer;
+  const res = await fetch(`${API_BASE_URL}/query`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question }),
+  });
+  if (!res.ok) {
+    throw new Error(`Ask AI request failed (${res.status})`);
+  }
+  const data: { answer: string; citations: BackendCitation[] } = await res.json();
+
+  // Citations carry blockchain hash/status only when the cited document
+  // also exists in the Documents module's (simulated) registry — Ask AI
+  // itself never computes or asserts a verification status.
+  const citations: Citation[] = data.citations.map((c) => {
+    const doc = mockDocuments.find((d) => d.id === c.documentId);
+    return {
+      documentId: c.documentId,
+      documentName: c.documentName,
+      version: c.version ?? doc?.version ?? "",
+      hash: doc?.hash ?? "",
+      status: doc?.status ?? "pending",
+      excerpt: c.excerpt,
+      page: c.page,
+      chunkId: c.chunkId,
+    };
+  });
+
   return {
     id: `m-${Date.now()}`,
     role: "assistant",
-    content: answer.content,
+    content: data.answer,
     timestamp: new Date().toISOString(),
-    citations: answer.citations ?? [],
+    citations,
   };
+}
+
+export interface IndexResult {
+  status: "indexed" | "failed";
+  chunkCount?: number;
+  error?: string;
+}
+
+/**
+ * Uploads the real file bytes to the backend so it gets extracted,
+ * chunked, embedded, and made searchable by Ask AI. Separate from (and
+ * does not affect) the client-side blockchain registration simulation.
+ */
+export async function uploadDocumentForIndexing(
+  documentId: string,
+  file: File,
+  name: string,
+  category: string,
+  version: string,
+): Promise<IndexResult> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("document_id", documentId);
+  form.append("name", name);
+  form.append("category", category);
+  form.append("version", version);
+
+  const res = await fetch(`${API_BASE_URL}/documents`, { method: "POST", body: form });
+  const data = await res.json();
+  if (!res.ok) {
+    return { status: "failed", error: data.detail ?? "Indexing failed" };
+  }
+  return { status: "indexed", chunkCount: data.chunkCount };
 }
 
 export interface UploadStep {

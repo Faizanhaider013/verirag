@@ -309,3 +309,12 @@ export const mockDocuments: VeriDocument[] = [
 export const documentCategories = Array.from(
   new Set(mockDocuments.map((d) => d.category)),
 ).sort();
+
+/** Adds a newly registered document to the in-memory mock library. */
+export function registerDocument(doc: VeriDocument) {
+  mockDocuments.unshift(doc);
+  if (!documentCategories.includes(doc.category)) {
+    documentCategories.push(doc.category);
+    documentCategories.sort();
+  }
+}
