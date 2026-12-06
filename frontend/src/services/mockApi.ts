@@ -23,9 +23,11 @@ import type {
   Citation,
   Conversation,
   DashboardStats,
+  DocumentType,
   SystemHealthItem,
   VeriDocument,
   VerificationRecord,
+  VerificationStatus,
 } from "@/types";
 
 /** Artificial latency so loading states are visible in the prototype. */
@@ -33,16 +35,137 @@ const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
 
+function inferDocType(name: string): DocumentType {
+  const ext = name.split(".").pop()?.toLowerCase();
+  if (ext === "docx") return "DOCX";
+  if (ext === "txt") return "TXT";
+  if (ext === "md" || ext === "markdown") return "MD";
+  return "PDF";
+}
+
+interface BackendDocument {
+  id: string;
+  name: string;
+  category: string;
+  version: string;
+  status: "processing" | "indexed" | "failed";
+  error: string | null;
+  chunk_count: number;
+  uploaded_at: string;
+  description: string;
+  uploaded_by: string;
+  size_bytes: number;
+  content_hash: string;
+  verification: "verified" | "modified" | "unknown";
+  version_history: {
+    version: string;
+    content_hash: string;
+    size_bytes: number;
+    uploaded_at: string;
+  }[];
+}
+
+/**
+ * Maps a backend document row (the real, persistent source of truth —
+ * see backend/app/routers/documents.py) onto the VeriDocument shape the
+ * Documents UI already renders. Blockchain is intentionally NOT
+ * implemented server-side (no contract/chain exists in this repo), so
+ * txId/blockNumber/uploaderWallet are left blank rather than invented —
+ * DocumentInspector shows an honest "not registered on-chain" state for
+ * those instead of fabricated values.
+ */
+function mapBackendDocument(doc: BackendDocument): VeriDocument {
+  const status: VerificationStatus =
+    doc.status === "failed"
+      ? "failed"
+      : doc.status === "processing"
+        ? "processing"
+        : doc.verification === "unknown"
+          ? "pending"
+          : doc.verification;
+
+  const versionHistory =
+    doc.version_history.length > 0
+      ? doc.version_history.map((v) => ({
+          version: v.version,
+          hash: v.content_hash,
+          uploadedAt: v.uploaded_at,
+          txId: "",
+        }))
+      : [
+          {
+            version: doc.version,
+            hash: doc.content_hash,
+            uploadedAt: doc.uploaded_at,
+            txId: "",
+          },
+        ];
+
+  return {
+    id: doc.id,
+    name: doc.name,
+    type: inferDocType(doc.name),
+    category: doc.category,
+    description: doc.description,
+    version: doc.version,
+    uploadedBy: doc.uploaded_by || "Unknown",
+    uploaderWallet: "",
+    uploadedAt: doc.uploaded_at,
+    sizeKb: Math.max(1, Math.round(doc.size_bytes / 1024)),
+    hash: doc.content_hash,
+    status,
+    txId: "",
+    blockNumber: 0,
+    versionHistory,
+    ingestError: doc.error ?? undefined,
+    chunkCount: doc.chunk_count,
+  };
+}
+
+/** The real, persistent Documents list (GET /api/documents) — survives
+ * refreshes and backend restarts because it's read straight from the
+ * database, not from a client-side mock/registry. */
 export async function getDocuments(): Promise<VeriDocument[]> {
-  await delay(250);
-  return mockDocuments;
+  const res = await fetch(`${API_BASE_URL}/api/documents`);
+  if (!res.ok) {
+    throw new Error(`Could not load documents (${res.status})`);
+  }
+  const data: BackendDocument[] = await res.json();
+  return data.map(mapBackendDocument);
 }
 
 export async function getDocumentById(
   id: string,
 ): Promise<VeriDocument | undefined> {
-  await delay(150);
-  return mockDocuments.find((d) => d.id === id);
+  const res = await fetch(`${API_BASE_URL}/api/documents/${encodeURIComponent(id)}`);
+  if (res.status === 404) return undefined;
+  if (!res.ok) {
+    throw new Error(`Could not load document (${res.status})`);
+  }
+  const data: BackendDocument = await res.json();
+  return mapBackendDocument(data);
+}
+
+/** Re-runs extraction/chunking/embedding for a document stuck in Failed. */
+export async function reindexDocument(id: string): Promise<IndexResult> {
+  const res = await fetch(`${API_BASE_URL}/api/documents/${encodeURIComponent(id)}/reindex`, {
+    method: "POST",
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    return { status: "failed", error: data.detail ?? "Reprocessing failed" };
+  }
+  return { status: "indexed", chunkCount: data.chunkCount };
+}
+
+export async function deleteDocumentApi(id: string): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/api/documents/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.detail ?? `Could not delete document (${res.status})`);
+  }
 }
 
 export async function getTransactions(): Promise<BlockchainTransaction[]> {
@@ -75,46 +198,68 @@ export async function getConversations(): Promise<Conversation[]> {
   return mockConversations;
 }
 
-interface BackendCitation {
-  documentId: string;
-  documentName: string;
+interface BackendSource {
+  doc_id: string;
+  filename: string;
   version?: string;
   page?: number;
-  chunkId?: string;
+  chunk_id?: string;
+  verification: "verified" | "modified" | "unknown";
   excerpt?: string;
 }
 
+interface BackendAskResponse {
+  status: "ok" | "invalid" | "blocked" | "out_of_scope" | "insufficient_evidence" | "error";
+  answer: string;
+  sources: BackendSource[];
+  provider_used: string | null;
+}
+
 /**
- * Ask the real backend RAG pipeline. It searches every indexed document
- * (seed samples and anything uploaded through Register) and returns an
- * answer grounded in the retrieved chunks, with citations built from
- * that same retrieved metadata — never invented by the LLM.
+ * Ask the real backend RAG pipeline (POST /api/query). It searches every
+ * indexed document (seed samples and anything uploaded through Register)
+ * and returns an answer grounded in the retrieved chunks, with sources
+ * built from that same retrieved metadata and a real (non-blockchain)
+ * integrity status per source — never invented by the LLM, and never
+ * parsed out of its free-form answer text.
  */
 export async function askQuestion(question: string): Promise<ChatMessage> {
-  const res = await fetch(`${API_BASE_URL}/query`, {
+  const res = await fetch(`${API_BASE_URL}/api/query`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question }),
   });
-  if (!res.ok) {
+
+  // Some non-2xx responses (e.g. 429 from the rate limiter) are still a
+  // well-formed AskResponse body — the backend deliberately shapes them
+  // that way so the UI can show a proper status banner instead of a
+  // generic "can't reach the backend" error, which is misleading when the
+  // backend is up and simply asking the user to slow down.
+  let data: BackendAskResponse;
+  try {
+    data = await res.json();
+  } catch {
     throw new Error(`Ask AI request failed (${res.status})`);
   }
-  const data: { answer: string; citations: BackendCitation[] } = await res.json();
+  if (!res.ok && !data.status) {
+    throw new Error(`Ask AI request failed (${res.status})`);
+  }
 
-  // Citations carry blockchain hash/status only when the cited document
-  // also exists in the Documents module's (simulated) registry — Ask AI
-  // itself never computes or asserts a verification status.
-  const citations: Citation[] = data.citations.map((c) => {
-    const doc = mockDocuments.find((d) => d.id === c.documentId);
+  // Blockchain hash/tx display (SourceInspector) still comes from the
+  // Documents module's own (simulated) registry when the cited document
+  // happens to be registered there — the `status`/verification signal
+  // itself is always the backend's real re-hash result, never guessed.
+  const citations: Citation[] = data.sources.map((s) => {
+    const doc = mockDocuments.find((d) => d.id === s.doc_id);
     return {
-      documentId: c.documentId,
-      documentName: c.documentName,
-      version: c.version ?? doc?.version ?? "",
+      documentId: s.doc_id,
+      documentName: s.filename,
+      version: s.version ?? doc?.version ?? "",
       hash: doc?.hash ?? "",
-      status: doc?.status ?? "pending",
-      excerpt: c.excerpt,
-      page: c.page,
-      chunkId: c.chunkId,
+      status: s.verification === "unknown" ? "pending" : s.verification,
+      excerpt: s.excerpt,
+      page: s.page,
+      chunkId: s.chunk_id,
     };
   });
 
@@ -124,19 +269,23 @@ export async function askQuestion(question: string): Promise<ChatMessage> {
     content: data.answer,
     timestamp: new Date().toISOString(),
     citations,
+    status: data.status,
+    providerUsed: data.provider_used,
   };
 }
 
 export interface IndexResult {
-  status: "indexed" | "failed";
+  status: "indexed" | "failed" | "duplicate";
   chunkCount?: number;
   error?: string;
+  existingDocumentId?: string;
 }
 
 /**
  * Uploads the real file bytes to the backend so it gets extracted,
- * chunked, embedded, and made searchable by Ask AI. Separate from (and
- * does not affect) the client-side blockchain registration simulation.
+ * chunked, embedded, and made searchable by Ask AI, and saved as the
+ * real, persistent Documents record (database row + on-disk file) —
+ * this call IS the registration; there's no separate local store.
  */
 export async function uploadDocumentForIndexing(
   documentId: string,
@@ -144,6 +293,8 @@ export async function uploadDocumentForIndexing(
   name: string,
   category: string,
   version: string,
+  description = "",
+  uploadedBy = "",
 ): Promise<IndexResult> {
   const form = new FormData();
   form.append("file", file);
@@ -151,9 +302,17 @@ export async function uploadDocumentForIndexing(
   form.append("name", name);
   form.append("category", category);
   form.append("version", version);
+  form.append("description", description);
+  form.append("uploaded_by", uploadedBy);
 
-  const res = await fetch(`${API_BASE_URL}/documents`, { method: "POST", body: form });
+  const res = await fetch(`${API_BASE_URL}/api/documents`, { method: "POST", body: form });
   const data = await res.json();
+  if (res.status === 409) {
+    return {
+      status: "duplicate",
+      error: data.detail ?? "This file is already registered.",
+    };
+  }
   if (!res.ok) {
     return { status: "failed", error: data.detail ?? "Indexing failed" };
   }

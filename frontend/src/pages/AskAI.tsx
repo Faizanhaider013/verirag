@@ -10,6 +10,10 @@ import {
   Plus,
   ShieldCheck,
   MessageSquareText,
+  SearchX,
+  ShieldAlert,
+  ServerCrash,
+  CircleAlert,
 } from "lucide-react";
 import SourceCard from "@/components/ask/SourceCard";
 import SourceInspector from "@/components/ask/SourceInspector";
@@ -18,8 +22,42 @@ import Drawer from "@/components/common/Drawer";
 import Logo from "@/components/common/Logo";
 import { askQuestion } from "@/services/mockApi";
 import { mockConversations, suggestedQuestions } from "@/data/mockChats";
-import type { ChatMessage, Citation, Conversation } from "@/types";
+import type { AskAIStatus, ChatMessage, Citation, Conversation } from "@/types";
 import { cn } from "@/utils/format";
+
+const MAX_QUESTION_LENGTH = 500;
+
+const STATUS_BANNERS: Record<
+  AskAIStatus,
+  { icon: typeof SearchX; label: string; className: string } | null
+> = {
+  ok: null,
+  out_of_scope: {
+    icon: ShieldAlert,
+    label: "Out of scope — this assistant only answers questions about uploaded documents.",
+    className: "border-amber-400/30 bg-amber-50 text-amber-800",
+  },
+  blocked: {
+    icon: ShieldAlert,
+    label: "This question was blocked for security reasons.",
+    className: "border-amber-400/30 bg-amber-50 text-amber-800",
+  },
+  insufficient_evidence: {
+    icon: SearchX,
+    label: "No relevant information found in the uploaded documents.",
+    className: "border-line bg-ivory text-muted",
+  },
+  invalid: {
+    icon: CircleAlert,
+    label: "That question couldn't be processed.",
+    className: "border-garnet/25 bg-garnet-soft text-garnet",
+  },
+  error: {
+    icon: ServerCrash,
+    label: "Ask AI service error — please try again shortly.",
+    className: "border-garnet/25 bg-garnet-soft text-garnet",
+  },
+};
 
 let seq = 500;
 const nextId = () => `m-${seq++}`;
@@ -121,7 +159,7 @@ export default function AskAI() {
 
   async function send(text: string) {
     const content = text.trim();
-    if (!content || thinking || streamingId) return;
+    if (!content || content.length > MAX_QUESTION_LENGTH || thinking || streamingId) return;
     setInput("");
     const userMsg: ChatMessage = {
       id: nextId(),
@@ -135,9 +173,22 @@ export default function AskAI() {
       messages: [...c.messages, userMsg],
     }));
     setThinking(true);
-    const reply = await askQuestion(content);
-    setThinking(false);
-    streamIn({ ...reply, id: nextId() });
+    try {
+      const reply = await askQuestion(content);
+      setThinking(false);
+      streamIn({ ...reply, id: nextId() });
+    } catch (err) {
+      setThinking(false);
+      streamIn({
+        id: nextId(),
+        role: "assistant",
+        content:
+          "Sorry, I couldn't reach the Ask AI backend. Make sure it's running and try again." +
+          (err instanceof Error ? `\n\n_(${err.message})_` : ""),
+        timestamp: new Date().toISOString(),
+        status: "error",
+      });
+    }
   }
 
   function regenerate() {
@@ -267,16 +318,27 @@ export default function AskAI() {
               />
               <button
                 type="submit"
-                disabled={!input.trim() || thinking || !!streamingId}
+                disabled={
+                  !input.trim() ||
+                  input.length > MAX_QUESTION_LENGTH ||
+                  thinking ||
+                  !!streamingId
+                }
                 className="btn-primary h-10 w-10 shrink-0 rounded-xl p-0"
                 aria-label="Send"
               >
                 <Send className="h-4 w-4" />
               </button>
             </div>
-            <p className="mt-2 text-center text-[11px] text-muted">
-              Prototype · answers are predefined and simulated, not live AI or
-              blockchain calls.
+            <p
+              className={cn(
+                "mt-2 text-center text-[11px]",
+                input.length > MAX_QUESTION_LENGTH ? "text-garnet" : "text-muted",
+              )}
+            >
+              {input.length > MAX_QUESTION_LENGTH
+                ? `${input.length} / ${MAX_QUESTION_LENGTH} characters — question is too long.`
+                : "Answers are generated live by the RAG backend from your indexed documents. Only blockchain verification status is simulated."}
             </p>
           </form>
         </div>
@@ -366,6 +428,7 @@ function MessageBlock({
   }
 
   const showMeta = !streaming;
+  const banner = !streaming ? STATUS_BANNERS[message.status ?? "ok"] : null;
 
   return (
     <div className="flex gap-3.5">
@@ -373,6 +436,17 @@ function MessageBlock({
         <Sparkles className="h-4 w-4" />
       </span>
       <div className="min-w-0 flex-1">
+        {banner && (
+          <div
+            className={cn(
+              "mb-3 flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-sm",
+              banner.className,
+            )}
+          >
+            <banner.icon className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{banner.label}</span>
+          </div>
+        )}
         <div className="text-[15px]">
           <MarkdownLite text={message.content} />
           {streaming && (

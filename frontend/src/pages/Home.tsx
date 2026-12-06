@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import {
   ArrowUpRight,
@@ -14,9 +14,9 @@ import {
 } from "lucide-react";
 import Page from "@/components/common/Page";
 import StatusBadge from "@/components/common/StatusBadge";
-import { dashboardStats } from "@/data/mockStats";
-import { mockDocuments } from "@/data/mockDocuments";
+import { getDocuments } from "@/services/mockApi";
 import { mockVerifications } from "@/data/mockVerifications";
+import type { VeriDocument } from "@/types";
 import { formatDate, timeAgo, cn } from "@/utils/format";
 
 const prompts = [
@@ -26,44 +26,54 @@ const prompts = [
   "Find documents related to compliance.",
 ];
 
-const metrics = [
-  {
-    label: "Documents indexed",
-    value: dashboardStats.totalDocuments,
-    icon: FileText,
-    to: "/documents",
-  },
-  {
-    label: "Verified sources",
-    value: dashboardStats.verifiedDocuments,
-    icon: ShieldCheck,
-    accent: "text-emerald",
-    to: "/verification",
-  },
-  {
-    label: "Modified sources",
-    value: dashboardStats.modifiedDocuments,
-    icon: ShieldAlert,
-    accent: "text-garnet",
-    to: "/verification",
-  },
-  {
-    label: "Blockchain registrations",
-    value: dashboardStats.blockchainTransactions,
-    icon: Blocks,
-    to: "/blockchain",
-  },
-];
-
 export default function Home() {
   const navigate = useNavigate();
   const [q, setQ] = useState("");
+  const [documents, setDocuments] = useState<VeriDocument[]>([]);
 
-  const recentDocs = mockDocuments.slice(0, 5);
+  // Real counts from the backend — this page used to show static sample
+  // numbers (42 documents, 128 "blockchain registrations", etc.) that
+  // never moved no matter what you registered.
+  useEffect(() => {
+    getDocuments()
+      .then(setDocuments)
+      .catch(() => setDocuments([]));
+  }, []);
+
+  const totalDocuments = documents.length;
+  const verifiedDocuments = documents.filter((d) => d.status === "verified").length;
+  const modifiedDocuments = documents.filter((d) => d.status === "modified").length;
+  // No real blockchain in this build (see Blockchain Activity page) — each
+  // registered document is one "registration" in this simplified model.
+  const blockchainTransactions = totalDocuments;
+
+  const metrics = [
+    { label: "Documents indexed", value: totalDocuments, icon: FileText, to: "/documents" },
+    {
+      label: "Verified sources",
+      value: verifiedDocuments,
+      icon: ShieldCheck,
+      accent: "text-emerald",
+      to: "/verification",
+    },
+    {
+      label: "Modified sources",
+      value: modifiedDocuments,
+      icon: ShieldAlert,
+      accent: "text-garnet",
+      to: "/verification",
+    },
+    {
+      label: "Blockchain registrations",
+      value: blockchainTransactions,
+      icon: Blocks,
+      to: "/blockchain",
+    },
+  ];
+
+  const recentDocs = documents.slice(0, 5);
   const recentVerifs = mockVerifications.slice(0, 5);
-  const health = Math.round(
-    (dashboardStats.verifiedDocuments / dashboardStats.totalDocuments) * 100,
-  );
+  const health = totalDocuments === 0 ? 0 : Math.round((verifiedDocuments / totalDocuments) * 100);
 
   function ask(text: string) {
     const query = text.trim();
@@ -228,8 +238,8 @@ export default function Home() {
               />
             </div>
             <p className="mt-2 text-xs text-muted">
-              {dashboardStats.modifiedDocuments} source
-              {dashboardStats.modifiedDocuments === 1 ? "" : "s"} need review.
+              {modifiedDocuments} source
+              {modifiedDocuments === 1 ? "" : "s"} need review.
             </p>
           </div>
 

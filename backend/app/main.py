@@ -6,13 +6,20 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
 
 from app.db import init_db
 from app.ingestion import ingest_document
+from app.rate_limit import limiter
 from app.routers.ask import router as ask_router
 from app.routers.documents import router as documents_router
 
 app = FastAPI(title="VeriRAG Backend", version="0.1.0")
+
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, lambda request, exc: _rate_limited(request, exc))
+app.add_middleware(SlowAPIMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
@@ -21,8 +28,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(ask_router, tags=["ask"])
-app.include_router(documents_router, tags=["documents"])
+app.include_router(ask_router, prefix="/api", tags=["ask"])
+app.include_router(documents_router, prefix="/api", tags=["documents"])
 
 SAMPLE_DOCS_DIR = Path(__file__).resolve().parent.parent / "documents"
 
@@ -34,6 +41,15 @@ SEED_DOCUMENTS = [
     ("DOC-1031", "Incident_Response_Plan.txt", "Security", "2.1"),
     ("DOC-1038", "Employee_Code_of_Conduct.txt", "HR", "3.0"),
 ]
+
+
+def _rate_limited(request, exc):
+    from fastapi.responses import JSONResponse
+
+    return JSONResponse(
+        status_code=429,
+        content={"status": "error", "answer": "Too many requests — please slow down.", "sources": []},
+    )
 
 
 @app.on_event("startup")

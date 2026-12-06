@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   UploadCloud,
   FileText,
@@ -13,13 +14,13 @@ import {
 } from "lucide-react";
 import Page from "@/components/common/Page";
 import CopyButton from "@/components/common/CopyButton";
-import { documentCategories, mockDocuments, registerDocument } from "@/data/mockDocuments";
+import { documentCategories } from "@/data/mockDocuments";
 import { fakeTxId, uploadDocumentForIndexing } from "@/services/mockApi";
+import { useAuth } from "@/context/AuthContext";
 import { sha256File, cryptoAvailable } from "@/utils/crypto";
 import { cn, formatKb } from "@/utils/format";
-import type { DocumentType, VeriDocument } from "@/types";
 
-type StepState = "idle" | "active" | "done";
+type StepState = "idle" | "active" | "done" | "warning";
 
 const steps = [
   { key: "upload", label: "Upload document", icon: UploadCloud },
@@ -34,26 +35,15 @@ interface Picked {
   raw: File;
 }
 
-function inferType(name: string): DocumentType {
-  const ext = name.split(".").pop()?.toLowerCase();
-  if (ext === "docx") return "DOCX";
-  if (ext === "txt") return "TXT";
-  return "PDF";
-}
-
+/** Unique per registration — the backend database (not this array) is now
+ * the single source of truth for documents, so this just needs to not
+ * collide, not to track a running "highest id so far". */
 function nextDocId(): string {
-  const max = mockDocuments.reduce((m, d) => {
-    const n = parseInt(d.id.replace("DOC-", ""), 10);
-    return Number.isNaN(n) ? m : Math.max(m, n);
-  }, 0);
-  return `DOC-${String(max + 1).padStart(4, "0")}`;
-}
-
-function nextBlockNumber(): number {
-  return Math.max(0, ...mockDocuments.map((d) => d.blockNumber)) + 1;
+  return `DOC-${Date.now().toString(36).toUpperCase()}`;
 }
 
 export default function Register() {
+  const { profile, user } = useAuth();
   const [file, setFile] = useState<Picked | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [title, setTitle] = useState("");
@@ -65,7 +55,7 @@ export default function Register() {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<
-    { hash: string; txId: string; chunkCount?: number } | null
+    { hash: string; txId: string; chunkCount?: number; indexWarning?: string } | null
   >(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -91,27 +81,47 @@ export default function Register() {
     const docId = nextDocId();
     let hash = "";
     let chunkCount: number | undefined;
+    let indexWarning: string | undefined;
     try {
       for (let i = 0; i < steps.length; i++) {
         next[i] = "active";
         setStates([...next]);
         if (i === 1) {
           // Step 2: compute the *real* SHA-256 of the uploaded file bytes.
+          // This establishes the document's identity, so a failure here
+          // genuinely aborts the whole registration.
           hash = await sha256File(file.raw);
         } else if (i === 3) {
-          // Step 4: really extract, chunk, embed, and index the file so
-          // Ask AI can retrieve it — not simulated.
+          // Step 4: this call IS the registration — it saves the file,
+          // the database row (id, category, version, uploader, hash,
+          // status), and extracts/chunks/embeds it for Ask AI, all in the
+          // real backend. There's no separate local/mock store anymore,
+          // so this document existing at all depends on this succeeding.
           const indexResult = await uploadDocumentForIndexing(
             docId,
             file.raw,
             title || file.name,
             category,
             version,
+            description,
+            profile?.full_name || profile?.email || user?.email || "You",
           );
-          if (indexResult.status === "failed") {
+          if (indexResult.status === "duplicate") {
+            // Nothing was created server-side — abort cleanly, same as a
+            // hash failure, rather than claiming a fake success.
             throw new Error(
-              indexResult.error ?? "Could not index the document for Ask AI.",
+              indexResult.error ?? "This file is already registered.",
             );
+          }
+          if (indexResult.status === "failed") {
+            // The backend still saves a Failed row (with a Reprocess
+            // action) even when extraction/embedding fails — so the
+            // document legitimately exists in Documents now, just not
+            // searchable by Ask AI yet. Warn, don't abort.
+            next[i] = "warning";
+            setStates([...next]);
+            indexWarning = indexResult.error ?? "Could not index the document for Ask AI.";
+            continue; // skip the "done" mark below for this step
           }
           chunkCount = indexResult.chunkCount;
         } else {
@@ -121,34 +131,17 @@ export default function Register() {
         setStates([...next]);
       }
       const txId = fakeTxId();
-      const now = new Date().toISOString();
-      const newDoc: VeriDocument = {
-        id: docId,
-        name: file.name,
-        type: inferType(file.name),
-        category,
-        description,
-        version,
-        uploadedBy: "You",
-        uploaderWallet: "0x0000000000000000000000000000000000000000",
-        uploadedAt: now,
-        sizeKb: file.sizeKb,
-        hash,
-        status: "verified",
-        txId,
-        blockNumber: nextBlockNumber(),
-        versionHistory: [
-          {
-            version,
-            hash,
-            uploadedAt: now,
-            txId,
-            note: "Initial approved release",
-          },
-        ],
-      };
-      registerDocument(newDoc);
-      setResult({ hash, txId, chunkCount });
+      setResult({ hash, txId, chunkCount, indexWarning });
+      // Clear the picked file (and title/description/approval) so the form
+      // can't be resubmitted as-is — without this, clicking "Register
+      // document" again right after a success silently re-uploads the same
+      // bytes under a new id and gets rejected as a duplicate, which looked
+      // like "registration only works once". A fresh registration now
+      // always requires picking a file again.
+      setFile(null);
+      setTitle("");
+      setDescription("");
+      setApproved(false);
     } catch (err) {
       setError(
         err instanceof Error
@@ -228,7 +221,7 @@ export default function Register() {
             <input
               ref={inputRef}
               type="file"
-              accept=".pdf,.docx,.txt"
+              accept=".pdf,.docx,.txt,.md"
               className="hidden"
               onChange={(e) => pick(e.target.files?.[0])}
             />
@@ -240,7 +233,7 @@ export default function Register() {
                 Drag &amp; drop a document
               </p>
               <p className="mt-0.5 text-xs text-muted">
-                or click to browse · PDF, DOCX, TXT
+                or click to browse · PDF, DOCX, TXT, MD
               </p>
             </div>
           </div>
@@ -364,13 +357,17 @@ export default function Register() {
                         "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-xs font-semibold transition-colors",
                         s === "done"
                           ? "border-emerald/30 bg-emerald-soft text-emerald"
-                          : s === "active"
-                            ? "border-indigo/30 bg-indigo-50 text-indigo"
-                            : "border-line bg-ivory text-muted",
+                          : s === "warning"
+                            ? "border-amber-400/40 bg-amber-50 text-amber-700"
+                            : s === "active"
+                              ? "border-indigo/30 bg-indigo-50 text-indigo"
+                              : "border-line bg-ivory text-muted",
                       )}
                     >
                       {s === "done" ? (
                         <Check className="h-4 w-4" />
+                      ) : s === "warning" ? (
+                        <AlertTriangle className="h-4 w-4" />
                       ) : s === "active" ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
                       ) : (
@@ -415,6 +412,16 @@ export default function Register() {
                     chunk{result.chunkCount === 1 ? "" : "s"}
                   </p>
                 )}
+                {result.indexWarning && (
+                  <div className="flex items-start gap-2 rounded-lg border border-amber-400/30 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      Registered in Documents, but Ask AI indexing failed:{" "}
+                      {result.indexWarning} It won't be answerable by Ask AI
+                      until this is fixed and reindexed.
+                    </span>
+                  </div>
+                )}
                 <div>
                   <p className="text-[11px] text-graphite/60">
                     SHA-256 · computed from file bytes
@@ -435,6 +442,9 @@ export default function Register() {
                     <CopyButton value={result.txId} />
                   </div>
                 </div>
+                <Link to="/documents" className="btn-secondary w-full justify-center">
+                  View in Documents
+                </Link>
               </div>
             )}
           </div>

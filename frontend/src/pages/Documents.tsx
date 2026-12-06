@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   Search,
@@ -7,6 +7,9 @@ import {
   Plus,
   FileSearch,
   Eye,
+  Loader2,
+  AlertTriangle,
+  RotateCcw,
 } from "lucide-react";
 import Page from "@/components/common/Page";
 import StatusBadge from "@/components/common/StatusBadge";
@@ -15,7 +18,7 @@ import Pagination from "@/components/common/Pagination";
 import EmptyState from "@/components/common/EmptyState";
 import DocumentCard from "@/components/documents/DocumentCard";
 import DocumentInspector from "@/components/documents/DocumentInspector";
-import { mockDocuments, documentCategories } from "@/data/mockDocuments";
+import { getDocuments, reindexDocument } from "@/services/mockApi";
 import type { VeriDocument, VerificationStatus } from "@/types";
 import { usePagination } from "@/hooks/usePagination";
 import { cn, formatDate, shortHash } from "@/utils/format";
@@ -31,18 +34,52 @@ export default function Documents() {
   const [status, setStatus] = useState<StatusFilter>("all");
   const [selected, setSelected] = useState<VeriDocument | null>(null);
 
+  const [documents, setDocuments] = useState<VeriDocument[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reprocessingId, setReprocessingId] = useState<string | null>(null);
+
+  // The real, persistent list — re-fetched on every mount (including
+  // navigating back from Register), so a freshly registered document
+  // shows up with no manual refresh needed.
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const docs = await getDocuments();
+      setDocuments(docs);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : "Could not reach the VeriRAG backend.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const categories = useMemo(
+    () => Array.from(new Set(documents.map((d) => d.category))).sort(),
+    [documents],
+  );
+
   // Open a document from ?doc= (deep links from Home / Ask AI / command palette).
   useEffect(() => {
     const id = searchParams.get("doc");
     if (id) {
-      const doc = mockDocuments.find((d) => d.id === id);
+      const doc = documents.find((d) => d.id === id);
       if (doc) setSelected(doc);
     }
-  }, [searchParams]);
+  }, [searchParams, documents]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return mockDocuments.filter((d) => {
+    return documents.filter((d) => {
       const mq =
         !q ||
         d.name.toLowerCase().includes(q) ||
@@ -52,7 +89,7 @@ export default function Documents() {
       const ms = status === "all" || d.status === status;
       return mq && mc && ms;
     });
-  }, [query, category, status]);
+  }, [documents, query, category, status]);
 
   const pager = usePagination(filtered, view === "grid" ? 9 : 8);
 
@@ -61,6 +98,16 @@ export default function Documents() {
     if (searchParams.get("doc")) {
       searchParams.delete("doc");
       setSearchParams(searchParams, { replace: true });
+    }
+  }
+
+  async function reprocess(id: string) {
+    setReprocessingId(id);
+    try {
+      await reindexDocument(id);
+    } finally {
+      setReprocessingId(null);
+      await load();
     }
   }
 
@@ -74,8 +121,8 @@ export default function Documents() {
             Documents
           </h1>
           <p className="mt-2 max-w-lg text-[15px] text-muted">
-            {mockDocuments.length} approved documents, each with a cryptographic
-            identity you can verify.
+            {loading ? "Loading…" : `${documents.length} registered document${documents.length === 1 ? "" : "s"}`},
+            each with a cryptographic identity you can verify.
           </p>
         </div>
         <Link to="/register" className="btn-primary">
@@ -107,7 +154,7 @@ export default function Documents() {
             className="input w-auto cursor-pointer py-2"
           >
             <option value="all">All categories</option>
-            {documentCategories.map((c) => (
+            {categories.map((c) => (
               <option key={c} value={c}>
                 {c}
               </option>
@@ -124,6 +171,8 @@ export default function Documents() {
             <option value="all">All statuses</option>
             <option value="verified">Verified</option>
             <option value="modified">Modified</option>
+            <option value="processing">Processing</option>
+            <option value="failed">Failed</option>
           </select>
           <div className="flex items-center rounded-xl border border-line bg-paper p-0.5">
             <button
@@ -156,12 +205,31 @@ export default function Documents() {
 
       {/* Content */}
       <div className="mt-6">
-        {filtered.length === 0 ? (
+        {loading ? (
+          <div className="surface flex items-center justify-center gap-2 py-16 text-sm text-muted">
+            <Loader2 className="h-4 w-4 animate-spin" /> Loading documents…
+          </div>
+        ) : loadError ? (
+          <div className="surface flex flex-col items-center gap-3 py-16 text-center">
+            <AlertTriangle className="h-5 w-5 text-garnet" />
+            <p className="text-sm text-garnet">{loadError}</p>
+            <p className="text-xs text-muted">
+              Is the backend running at the configured API URL?
+            </p>
+            <button onClick={load} className="btn-secondary mt-1">
+              <RotateCcw className="h-3.5 w-3.5" /> Retry
+            </button>
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="surface">
             <EmptyState
               icon={FileSearch}
-              title="No documents found"
-              description="Try a different search term or clear the filters."
+              title={documents.length === 0 ? "No documents registered yet" : "No documents found"}
+              description={
+                documents.length === 0
+                  ? "Register your first document to get started."
+                  : "Try a different search term or clear the filters."
+              }
             />
           </div>
         ) : view === "grid" ? (
@@ -211,6 +279,23 @@ export default function Documents() {
                     <CopyButton value={doc.hash} />
                   </span>
                   <StatusBadge status={doc.status} size="sm" />
+                  {doc.status === "failed" && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        reprocess(doc.id);
+                      }}
+                      disabled={reprocessingId === doc.id}
+                      className="btn-ghost h-8 rounded-lg px-2 text-xs"
+                    >
+                      {reprocessingId === doc.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <RotateCcw className="h-3.5 w-3.5" />
+                      )}
+                      Reprocess
+                    </button>
+                  )}
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
@@ -231,7 +316,12 @@ export default function Documents() {
         )}
       </div>
 
-      <DocumentInspector document={selected} onClose={closeInspector} />
+      <DocumentInspector
+        document={selected}
+        onClose={closeInspector}
+        onReprocess={selected ? () => reprocess(selected.id) : undefined}
+        reprocessing={!!selected && reprocessingId === selected.id}
+      />
     </Page>
   );
 }

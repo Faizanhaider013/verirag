@@ -8,10 +8,17 @@ standing up a dedicated vector-DB server.
 """
 
 import json
+import re
 
 import numpy as np
 
 from app.db import get_connection
+
+_STOPWORDS = {
+    "a", "an", "the", "is", "are", "was", "were", "be", "been", "of", "to",
+    "in", "on", "for", "and", "or", "what", "which", "who", "how", "do",
+    "does", "did", "i", "my", "me", "with", "as", "that", "this", "it",
+}
 
 
 def _cosine(a: np.ndarray, b: np.ndarray) -> float:
@@ -56,5 +63,45 @@ def search(query_embedding: list[float], top_k: int = 4) -> list[ScoredChunk]:
         )
         for row in rows
     ]
+    scored.sort(key=lambda c: c.score, reverse=True)
+    return scored[:top_k]
+
+
+def keyword_search(question: str, top_k: int = 4) -> list[ScoredChunk]:
+    """Literal keyword-overlap search, used as a hybrid fallback when a
+    semantic search misses (see retrieval.py). Score is the fraction of
+    significant query words found verbatim in the chunk text."""
+    words = [w for w in re.findall(r"[a-z0-9]+", question.lower()) if w not in _STOPWORDS]
+    if not words:
+        return []
+
+    conn = get_connection()
+    rows = conn.execute(
+        """
+        SELECT c.document_id, c.chunk_id, c.page, c.text,
+               d.name AS document_name, d.version
+        FROM chunks c
+        JOIN documents d ON d.id = c.document_id
+        WHERE d.status = 'indexed'
+        """
+    ).fetchall()
+
+    scored = []
+    for row in rows:
+        haystack = row["text"].lower()
+        hits = sum(1 for w in words if w in haystack)
+        if hits == 0:
+            continue
+        scored.append(
+            ScoredChunk(
+                score=hits / len(words),
+                document_id=row["document_id"],
+                document_name=row["document_name"],
+                version=row["version"],
+                page=row["page"],
+                chunk_id=row["chunk_id"],
+                text=row["text"],
+            )
+        )
     scored.sort(key=lambda c: c.score, reverse=True)
     return scored[:top_k]

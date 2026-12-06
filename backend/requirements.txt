@@ -4,7 +4,8 @@ pydantic
 python-dotenv
 google-generativeai
 openai
-pypdf
+pdfplumber
 python-docx
 python-multipart
 numpy
+slowapi
