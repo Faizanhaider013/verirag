@@ -133,6 +133,14 @@ export default function Login() {
             Create an account
           </Link>
         </p>
+        <p className="mt-4 text-center text-sm text-muted">
+  <Link
+    to="/compare"
+    className="font-medium text-indigo hover:underline"
+  >
+    Compare Documents Without Logging In
+  </Link>
+</p>
       </div>
     </div>
   );
