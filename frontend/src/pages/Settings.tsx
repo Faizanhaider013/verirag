@@ -3,8 +3,17 @@ import { Check } from "lucide-react";
 import Page from "@/components/common/Page";
 import CopyButton from "@/components/common/CopyButton";
 import { cn } from "@/utils/format";
+import { useAuth } from "@/context/AuthContext";
 
 type Theme = "light" | "warm" | "system";
+
+/** "Muhammad Ali Zain" -> "MZ" */
+function initialsOf(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
 
 function Toggle({
   checked,
@@ -55,10 +64,16 @@ function Row({
 }
 
 export default function Settings() {
+  const { user, profile } = useAuth();
   const [theme, setTheme] = useState<Theme>("warm");
   const [emailAlerts, setEmailAlerts] = useState(true);
   const [autoVerify, setAutoVerify] = useState(true);
   const [compact, setCompact] = useState(false);
+
+  const displayName =
+    profile?.full_name || user?.email?.split("@")[0] || "User";
+  const roleLabel = profile?.role === "admin" ? "Administrator" : "Viewer";
+  const email = user?.email ?? "";
 
   const rpc = "http://127.0.0.1:8545";
   const contract = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
@@ -71,8 +86,8 @@ export default function Settings() {
           Settings
         </h1>
         <p className="mt-2 text-[15px] text-muted">
-          Interface preferences and prototype configuration. Authentication and
-          live blockchain configuration are not implemented yet.
+          Interface preferences and prototype configuration. Login is handled by
+          Supabase. Live blockchain configuration is not implemented yet.
         </p>
       </header>
 
@@ -85,30 +100,37 @@ export default function Settings() {
           <div className="surface p-5">
             <div className="flex items-center gap-4">
               <span className="flex h-14 w-14 items-center justify-center rounded-full bg-indigo text-lg font-semibold text-white">
-                FH
+                {initialsOf(displayName)}
               </span>
               <div>
                 <p className="text-sm font-medium text-graphite">
-                  M. Faizan Haider
+                  {displayName}
                 </p>
-                <p className="text-xs text-muted">Administrator</p>
+                <p className="text-xs text-muted">{roleLabel}</p>
               </div>
             </div>
             <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label className="label">Full name</label>
-                <input className="input" defaultValue="M. Faizan Haider" />
+                <input
+                  className="input"
+                  value={displayName}
+                  readOnly
+                  disabled
+                />
               </div>
               <div>
                 <label className="label">Role</label>
-                <input className="input" defaultValue="Administrator" disabled />
+                <input className="input" value={roleLabel} readOnly disabled />
               </div>
               <div className="sm:col-span-2">
                 <label className="label">Email</label>
                 <input
                   className="input"
                   type="email"
-                  defaultValue="admin@verirag.local"
+                  value={email}
+                  readOnly
+                  disabled
                 />
               </div>
             </div>

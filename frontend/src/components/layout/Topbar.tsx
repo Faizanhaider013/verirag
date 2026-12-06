@@ -9,6 +9,7 @@ import {
   Command,
 } from "lucide-react";
 import { titleForPath } from "./navItems";
+import { useAuth } from "@/context/AuthContext";
 
 interface Props {
   onOpenMobile: () => void;
@@ -17,12 +18,23 @@ interface Props {
 
 const workspaces = ["Acme Corp — Knowledge", "Legal & Compliance", "Clinical Ops"];
 
+/** "Muhammad Ali Zain" -> "MZ" */
+function initialsOf(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
 export default function Topbar({ onOpenMobile, onOpenCommand }: Props) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const { user, profile } = useAuth();
   const title = titleForPath(pathname);
   const [wsOpen, setWsOpen] = useState(false);
   const [workspace, setWorkspace] = useState(workspaces[0]);
+  const displayName =
+    profile?.full_name || user?.email?.split("@")[0] || "User";
 
   return (
     <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-ivory/80 px-4 backdrop-blur-xl lg:px-7">
@@ -98,7 +110,7 @@ export default function Topbar({ onOpenMobile, onOpenCommand }: Props) {
         className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo text-[13px] font-semibold text-white"
         aria-label="Profile"
       >
-        FH
+        {initialsOf(displayName)}
       </button>
     </header>
   );
