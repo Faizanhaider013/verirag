@@ -11,13 +11,14 @@ import Settings from "@/pages/Settings";
 import NotFound from "@/pages/NotFound";
 import Login from "@/pages/Login";
 import Signup from "@/pages/Signup";
-
+import DocumentCompare from "@/pages/DocumentCompare";
 export default function App() {
   return (
     <Routes>
       {/* Public pages */}
       <Route path="login" element={<Login />} />
       <Route path="signup" element={<Signup />} />
+      <Route path="compare" element={<DocumentCompare />} />
 
       {/* Everything below needs a logged-in user */}
       <Route element={<RequireAuth />}>
