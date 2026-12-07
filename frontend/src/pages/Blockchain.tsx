@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Search,
   Blocks,
@@ -12,13 +12,23 @@ import Modal from "@/components/common/Modal";
 import CopyButton from "@/components/common/CopyButton";
 import EmptyState from "@/components/common/EmptyState";
 import { mockTransactions } from "@/data/mockTransactions";
-import { mockDocuments } from "@/data/mockDocuments";
+import { getDocuments } from "@/services/mockApi";
 import type { BlockchainTransaction } from "@/types";
 import { cn, formatDateTime, shortHash, timeAgo } from "@/utils/format";
 
 export default function Blockchain() {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<BlockchainTransaction | null>(null);
+  // Real registered-document count — everything else on this page (the
+  // transaction timeline, block numbers) stays the existing synthetic
+  // demo data, since there's no real chain in this build (see README).
+  const [documentCount, setDocumentCount] = useState(0);
+
+  useEffect(() => {
+    getDocuments()
+      .then((docs) => setDocumentCount(docs.length))
+      .catch(() => setDocumentCount(0));
+  }, []);
 
   const sorted = useMemo(
     () =>
@@ -42,7 +52,7 @@ export default function Blockchain() {
 
   const latestBlock = Math.max(...mockTransactions.map((t) => t.blockNumber));
   const stats = [
-    { label: "Registered documents", value: mockDocuments.length, icon: Boxes },
+    { label: "Registered documents", value: documentCount, icon: Boxes },
     { label: "Latest block", value: `#${latestBlock.toLocaleString()}`, icon: Blocks },
     { label: "Total transactions", value: mockTransactions.length, icon: GitBranch },
   ];

@@ -1,5 +1,6 @@
-import { FileText, ShieldCheck, ShieldAlert, ChevronRight } from "lucide-react";
+import { FileText, ChevronRight } from "lucide-react";
 import type { Citation } from "@/types";
+import StatusBadge from "@/components/common/StatusBadge";
 import { cn, shortHash } from "@/utils/format";
 
 interface Props {
@@ -13,7 +14,6 @@ interface Props {
  * per source, never once for the whole answer. Click to inspect.
  */
 export default function SourceCard({ citation, index, onInspect }: Props) {
-  const verified = citation.status === "verified";
   const modified = citation.status === "modified";
 
   return (
@@ -43,19 +43,7 @@ export default function SourceCard({ citation, index, onInspect }: Props) {
         </div>
       </div>
 
-      <span
-        className={cn(
-          "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium",
-          verified ? "bg-emerald-soft text-emerald" : "bg-garnet-soft text-garnet",
-        )}
-      >
-        {verified ? (
-          <ShieldCheck className="h-3 w-3" />
-        ) : (
-          <ShieldAlert className="h-3 w-3" />
-        )}
-        {verified ? "Verified" : "Modified"}
-      </span>
+      <StatusBadge status={citation.status} size="sm" />
       <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-muted opacity-0 transition-opacity group-hover:opacity-100" />
     </button>
   );

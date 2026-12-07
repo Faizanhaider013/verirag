@@ -9,6 +9,7 @@ import {
 import { allNavItems } from "./navItems";
 import { mockDocuments } from "@/data/mockDocuments";
 import StatusBadge from "@/components/common/StatusBadge";
+import type { VerificationStatus } from "@/types";
 import { cn } from "@/utils/format";
 
 interface Props {
@@ -22,7 +23,7 @@ interface Cmd {
   hint?: string;
   group: "Navigate" | "Documents";
   run: () => void;
-  status?: "verified" | "modified";
+  status?: VerificationStatus;
 }
 
 export default function CommandPalette({ open, onClose }: Props) {

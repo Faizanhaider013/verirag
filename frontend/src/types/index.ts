@@ -1,8 +1,13 @@
 // Shared domain types for the VeriRAG frontend prototype.
 
-export type VerificationStatus = "verified" | "modified" | "pending";
+export type VerificationStatus =
+  | "verified"
+  | "modified"
+  | "pending"
+  | "processing"
+  | "failed";
 
-export type DocumentType = "PDF" | "DOCX" | "TXT";
+export type DocumentType = "PDF" | "DOCX" | "TXT" | "MD";
 
 export type TransactionAction = "Registered" | "New Version";
 
@@ -27,11 +32,14 @@ export interface VeriDocument {
   uploaderWallet: string;
   uploadedAt: string;
   sizeKb: number;
-  hash: string; // current SHA-256 hash (on-chain reference)
+  hash: string; // real SHA-256 of the file bytes
   status: VerificationStatus;
   txId: string;
   blockNumber: number;
   versionHistory: DocumentVersion[];
+  /** Why ingestion failed, when status is "failed" — shown with a Reprocess action. */
+  ingestError?: string;
+  chunkCount?: number;
 }
 
 export interface BlockchainTransaction {
@@ -65,7 +73,17 @@ export interface Citation {
   hash: string;
   status: VerificationStatus;
   excerpt?: string;
+  page?: number;
+  chunkId?: string;
 }
+
+export type AskAIStatus =
+  | "ok"
+  | "invalid"
+  | "blocked"
+  | "out_of_scope"
+  | "insufficient_evidence"
+  | "error";
 
 export interface ChatMessage {
   id: string;
@@ -73,6 +91,11 @@ export interface ChatMessage {
   content: string;
   timestamp: string;
   citations?: Citation[];
+  /** Ask AI backend pipeline status for assistant messages — drives which
+   * banner (if any) the UI shows alongside the answer. Absent for
+   * synthetic/local messages (e.g. a network-error fallback). */
+  status?: AskAIStatus;
+  providerUsed?: string | null;
 }
 
 export interface Conversation {

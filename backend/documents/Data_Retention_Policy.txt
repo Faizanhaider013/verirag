@@ -1,0 +1,32 @@
+Data Retention Policy
+Version 1.2 — Synthetic sample document for VeriRAG prototype testing.
+
+Purpose. This policy defines how long the organization retains records,
+backups, and personal data, and how those records must be disposed of
+once their retention period has elapsed.
+
+Financial records retention. Financial records, including invoices,
+payroll data, and tax filings, shall be retained for 7 years from the
+end of the fiscal year in which they were created. After 7 years,
+financial records must be securely destroyed using a certified
+data-wiping or shredding process.
+
+Operational logs retention. Routine operational logs, including system
+access logs and application logs, shall be retained for 12 months
+unless they are subject to a legal hold or an active investigation, in
+which case they must be preserved until the hold is lifted.
+
+Personal data retention. Personal data collected from employees or
+customers shall be retained only for as long as necessary to fulfill
+the purpose for which it was collected, and no longer than 24 months
+after the relationship ends, in alignment with GDPR data minimization
+principles.
+
+Disposal procedure. Records shall be retained for the period specified
+in the retention schedule and disposed of securely thereafter. Disposal
+must be logged, including the record type, disposal date, and the name
+of the employee who authorized the disposal.
+
+Exceptions. Any exception to this schedule requires written approval
+from the Data Protection Officer and must be documented with a
+justification and a revised retention date.

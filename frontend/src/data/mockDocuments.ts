@@ -4,7 +4,7 @@ import type { VeriDocument } from "@/types";
 // NOTE: These are mock records for the prototype UI only — no real documents,
 // hashes, or blockchain transactions are involved.
 
-export const mockDocuments: VeriDocument[] = [
+const SEED_DOCUMENTS: VeriDocument[] = [
   {
     id: "DOC-1042",
     name: "Data_Retention_Policy.pdf",
@@ -306,6 +306,49 @@ export const mockDocuments: VeriDocument[] = [
   },
 ];
 
+// Documents registered through the Register flow are real uploads, so unlike
+// the seed data above they need to survive a page reload or a new tab — a
+// plain in-memory array was silently losing them the moment the app
+// refreshed. Persist just the registered subset to localStorage and merge it
+// back in ahead of the seed documents on every load.
+const STORAGE_KEY = "verirag:registered-documents";
+
+function loadRegisteredDocuments(): VeriDocument[] {
+  if (typeof localStorage === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as VeriDocument[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRegisteredDocuments(docs: VeriDocument[]) {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(docs));
+  } catch {
+    // Storage unavailable (quota, private mode, etc.) — fall back to in-memory only.
+  }
+}
+
+export const mockDocuments: VeriDocument[] = [
+  ...loadRegisteredDocuments(),
+  ...SEED_DOCUMENTS,
+];
+
 export const documentCategories = Array.from(
   new Set(mockDocuments.map((d) => d.category)),
 ).sort();
+
+const seedIds = new Set(SEED_DOCUMENTS.map((d) => d.id));
+
+/** Adds a newly registered document to the mock library and persists it. */
+export function registerDocument(doc: VeriDocument) {
+  mockDocuments.unshift(doc);
+  if (!documentCategories.includes(doc.category)) {
+    documentCategories.push(doc.category);
+    documentCategories.sort();
+  }
+  saveRegisteredDocuments(mockDocuments.filter((d) => !seedIds.has(d.id)));
+}

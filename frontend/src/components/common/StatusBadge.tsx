@@ -1,4 +1,4 @@
-import { ShieldCheck, ShieldAlert, Clock } from "lucide-react";
+import { ShieldCheck, ShieldAlert, Clock, Loader2, XCircle } from "lucide-react";
 import type { VerificationStatus } from "@/types";
 import { cn } from "@/utils/format";
 
@@ -10,7 +10,7 @@ interface Props {
 
 const config: Record<
   VerificationStatus,
-  { label: string; soft: string; Icon: typeof ShieldCheck; dot: string }
+  { label: string; soft: string; Icon: typeof ShieldCheck; dot: string; spin?: boolean }
 > = {
   verified: {
     label: "Verified",
@@ -29,6 +29,19 @@ const config: Record<
     soft: "bg-ivory text-muted",
     dot: "bg-muted",
     Icon: Clock,
+  },
+  processing: {
+    label: "Processing",
+    soft: "bg-indigo-50 text-indigo",
+    dot: "bg-indigo",
+    Icon: Loader2,
+    spin: true,
+  },
+  failed: {
+    label: "Failed",
+    soft: "bg-garnet-soft text-garnet",
+    dot: "bg-garnet",
+    Icon: XCircle,
   },
 };
 
@@ -56,7 +69,9 @@ export default function StatusBadge({
         size === "sm" && "px-2 py-0.5 text-[11px]",
       )}
     >
-      <c.Icon className={size === "sm" ? "h-3 w-3" : "h-3.5 w-3.5"} />
+      <c.Icon
+        className={cn(size === "sm" ? "h-3 w-3" : "h-3.5 w-3.5", c.spin && "animate-spin")}
+      />
       {c.label}
     </span>
   );

@@ -1,0 +1,33 @@
+Incident Response Plan
+Version 2.1 — Synthetic sample document for VeriRAG prototype testing.
+
+Purpose. This plan describes how the organization detects, reports, and
+responds to security incidents and data breaches.
+
+Reporting timeline. All suspected security incidents must be escalated
+to the Security Operations team within 1 hour of detection. Delayed
+reporting beyond this window must be documented with a justification
+in the post-incident report.
+
+Response phases. The incident response process follows four phases:
+identification, containment, eradication, and recovery. Each phase must
+be logged with a timestamp and the name of the responder who performed
+it.
+
+Identification phase. The Security Operations team confirms whether an
+event constitutes an actual incident, classifies its severity (low,
+medium, high, critical), and opens an incident ticket.
+
+Containment phase. Affected systems are isolated from the network to
+prevent further spread. Access credentials suspected of compromise are
+revoked immediately.
+
+Eradication phase. The root cause of the incident, such as malware or
+an exploited vulnerability, is removed from all affected systems.
+
+Recovery phase. Systems are restored from clean backups and monitored
+for recurrence before being returned to normal operation.
+
+Post-incident review. A post-incident review must be completed within
+5 business days of incident closure, documenting the timeline, root
+cause, and recommended preventive actions.
