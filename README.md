@@ -1,356 +1,269 @@
-# VeriRAG
+# VeriRAG — Verifiable RAG Chatbot
 
-**Blockchain-Verified Source Integrity for AI Chatbots**
+**Source-integrity verification for AI chatbot answers**
 
-> Prove that the documents behind an AI answer haven't been tampered with — by anchoring their cryptographic fingerprints on-chain.
+VeriRAG is a full-stack Retrieval-Augmented Generation (RAG) chatbot that checks the integrity of every source it cites. Each registered document is fingerprinted with SHA-256. When the chatbot answers a question, the backend re-hashes each cited document and compares it with the fingerprint recorded at registration, and the chat shows the source as **Verified** or **Modified**. The project applies the idea behind blockchain document notarisation (keep content off-chain, anchor only a hash in a tamper-evident record) to the problem of trusting AI answers.
 
-![React](https://img.shields.io/badge/Frontend-React%20(Vite)-61DAFB?logo=react&logoColor=white)
-![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?logo=fastapi&logoColor=white)
-![Solidity](https://img.shields.io/badge/Contracts-Solidity-363636?logo=solidity&logoColor=white)
-![Hardhat](https://img.shields.io/badge/Network-Hardhat-FFF04D?logo=ethereum&logoColor=black)
-![Status](https://img.shields.io/badge/Status-Planning-orange)
-![License](https://img.shields.io/badge/License-MIT-green)
+| | |
+|---|---|
+| **Course** | Blockchain Technology and Applications |
+| **Instructor** | Fatima Tariq |
+| **Section** | D1 |
+| **Group** | 9 |
+| **Repository** | https://github.com/Faizanhaider013/verirag |
 
-> **Project status: Early planning.** Nothing is implemented yet. Throughout this
-> README, features are explicitly marked **Planned** vs **Implemented**. At this stage,
-> **everything is Planned.**
+## Team
 
----
+| Member | Role |
+|---|---|
+| Faizan Haider | Team lead; frontend shell and UI, SHA-256 registration and live integrity check, integration |
+| Shehzaib Mirza | FastAPI backend and RAG pipeline, Ask AI integration |
+| Ali Zain | Tamper demo, Supabase authentication |
+| Hassan Mujtaba | SHA-256 document comparison page |
 
-## Overview
+## Objectives
 
-VeriRAG is a Retrieval-Augmented Generation (RAG) chatbot that adds a verifiable
-**source-integrity layer** on top of a conventional document QA system. When the chatbot
-cites a source document in its answer, VeriRAG re-checks that document's cryptographic
-hash against a tamper-evident record stored on a blockchain, and tells the user whether
-the source is still **Verified ✓** or has been **Modified ✗** since it was approved.
+RAG chatbots answer questions from internal documents such as policies and procedures, and people act on those answers. A normal RAG system cannot show that the document behind an answer is the one that was approved: a stored file can be edited silently and the chatbot will cite the altered text with full confidence.
 
-This is a university term project for the course **Blockchain Technology and
-Applications**, University of Management and Technology (UMT) Lahore, School of
-Artificial Intelligence, Department of AI/DS — **Group 9**.
+VeriRAG aims to:
 
-### Problem
+- answer questions only from registered documents, with citations;
+- record a SHA-256 fingerprint for every registered document;
+- re-verify each cited source at question time and show a clear Verified or Modified status;
+- demonstrate tamper detection end to end, down to a single changed character;
+- present registrations in a blockchain-style activity view.
 
-Enterprise RAG chatbots answer questions from internal documents — HR policies, legal
-contracts, medical protocols, standard operating procedures. These answers influence
-real decisions, yet **nobody can prove the source documents behind an answer weren't
-altered after they were approved.**
+**Why blockchain.** A hash detects change only if the reference hash itself cannot be quietly rewritten. A smart contract is the natural home for it: the record is immutable, timestamped, tied to the registering account, and checkable without trusting the application.
 
-A normal database row can be silently edited by any administrator with access. There is
-no independent, tamper-evident trail showing that the "approved version" an employee
-relied on is the same bytes that were originally signed off. If a policy is quietly
-changed, the chatbot will happily cite the altered version with full confidence.
+## Implementation status
 
-### Solution
+| Part | Status |
+|---|---|
+| RAG pipeline (ingestion, chunking, embeddings, retrieval, answer generation) | Implemented |
+| SHA-256 hashing in the browser and the backend | Implemented |
+| Hash-based tamper detection and Verified / Modified status on cited sources | Implemented |
+| Tamper demo, live file check, document comparison | Implemented |
+| Authentication (Supabase: email/password and Google) | Implemented |
+| On-chain hash registry (smart contract, network, transactions) | **Simulated** |
 
-VeriRAG separates **content** (kept off-chain) from **integrity proof** (anchored
-on-chain):
+There is no deployed smart contract in this repository (`contracts/` is a placeholder). Transaction IDs, block numbers and the Blockchain Activity timeline are demonstration data generated by the frontend, and the UI labels them as simulated. The reference hash is currently stored in the backend database. Moving it into a Solidity registry contract is the planned next step; the comparison logic and UI would not change.
 
-1. **Registration.** An admin uploads an approved document. The backend computes its
-   **SHA-256 hash** and registers the hash plus metadata (document ID, version,
-   uploader, timestamp) on-chain via a Solidity smart contract.
-2. **Ingestion.** The document is chunked, embedded, and stored in a vector database so
-   it can be retrieved for RAG.
-3. **Query + verification.** A user asks a question. The chatbot answers **with
-   citations**. For each cited source, the backend **re-hashes** the current document and
-   compares it against the on-chain record. The UI then shows **Verified ✓** (hash
-   matches) or **Modified ✗** (hash differs).
-4. **Audit.** An audit-log page shows the on-chain history of document registrations and
-   updates, independently of the application database.
+## Features
 
-Only **hashes and metadata** go on-chain. **Document content never leaves off-chain
-storage**, which keeps sensitive material private while still making integrity publicly
-verifiable.
+- **Ask AI** — chat answers grounded only in registered documents, with document, page and chunk citations.
+- **Per-source integrity badge** — every cited source is re-hashed by the backend and labelled Verified or Modified. The model is also told when a source is modified and says so in the answer.
+- **Document registration** — upload PDF, DOCX, TXT or Markdown; the SHA-256 is computed in the browser and again in the backend; duplicates are rejected.
+- **Document library** — all registered documents with category, version, hash and live status.
+- **Verification center** — check any file against an expected hash, plus a tamper demo that flips to Modified as soon as the text changes.
+- **Document comparison** — compare two files by SHA-256 locally in the browser, no login needed.
+- **Blockchain Activity** — transaction-style timeline of registrations (simulated data).
+- **Safety checks** — prompt-injection filtering, out-of-scope refusal, citation validation against retrieved chunks, rate limiting.
+- **LLM fallback** — Gemini is the primary model; Grok is used automatically if Gemini fails.
 
----
+## Technologies
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 18, TypeScript, Vite 5, Tailwind CSS, React Router 6, Recharts, lucide-react |
+| Authentication | Supabase Auth and Postgres (`profiles` table) |
+| Browser hashing | Web Crypto API (SHA-256) |
+| Backend | Python, FastAPI, Uvicorn, Pydantic, slowapi |
+| Storage | SQLite (metadata, hashes, chunks, embeddings) and local file storage |
+| Text extraction | pdfplumber, python-docx |
+| Embeddings | Google Gemini `gemini-embedding-001` |
+| Vector search | NumPy cosine similarity, with keyword fallback |
+| Answer generation | Google Gemini, xAI Grok fallback |
+| Backend hashing | Python `hashlib` (SHA-256) |
+| Blockchain layer | Simulated in the frontend (Solidity + Hardhat planned) |
 
 ## Architecture
 
-> **Planned.** The diagram below describes the intended system; no components are built yet.
-
-```mermaid
-flowchart LR
-    User([User / Admin])
-    subgraph Client
-        React["React + Vite UI<br/>(ethers.js + MetaMask)"]
-    end
-    subgraph Server
-        API["FastAPI Backend"]
-        W3["web3.py"]
-    end
-    subgraph AI["AI / RAG"]
-        FAISS[("FAISS<br/>Vector DB")]
-        LLM["LLM API"]
-    end
-    subgraph Chain["Blockchain"]
-        SC["Solidity Smart Contract<br/>on Hardhat local network"]
-    end
-
-    User --> React
-    React -->|REST| API
-    API --> FAISS
-    API --> LLM
-    API --> W3
-    W3 --> SC
-    React -. "optional direct read<br/>(ethers.js)" .-> SC
-```
-
----
-
-## Workflows
-
-> **Planned.** Sequence diagrams describe the intended flows.
-
-### (a) Document Registration
-
-```mermaid
-sequenceDiagram
-    actor Admin
-    participant UI as React UI
-    participant API as FastAPI
-    participant VDB as FAISS
-    participant W3 as web3.py
-    participant SC as Smart Contract
-
-    Admin->>UI: Upload approved document (+ metadata)
-    UI->>API: POST /documents
-    API->>API: Compute SHA-256 hash
-    API->>W3: registerDocument(docId, hash, version)
-    W3->>SC: Send transaction
-    SC-->>W3: emit DocumentRegistered(...)
-    W3-->>API: Tx receipt
-    API->>API: Chunk + embed document
-    API->>VDB: Store embeddings
-    API-->>UI: Registered ✓ (tx hash, docId)
-```
-
-### (b) Query + Verification
-
-```mermaid
-sequenceDiagram
-    actor User
-    participant UI as React UI
-    participant API as FastAPI
-    participant VDB as FAISS
-    participant LLM
-    participant W3 as web3.py
-    participant SC as Smart Contract
-
-    User->>UI: Ask a question
-    UI->>API: POST /query
-    API->>VDB: Retrieve relevant chunks
-    VDB-->>API: Top-k chunks + source doc IDs
-    API->>LLM: Prompt with context
-    LLM-->>API: Answer + citations
-    loop For each cited source
-        API->>API: Re-hash current document
-        API->>W3: verifyDocument(docId, hash)
-        W3->>SC: Call (read-only)
-        SC-->>W3: match? (true / false)
-        W3-->>API: Verified ✓ / Modified ✗
-    end
-    API-->>UI: Answer + citations + per-source status
-```
-
----
-
-## Smart Contract
-
-> **Planned.** The interface below is a design sketch and is subject to change.
-
-A single registry contract is planned, storing one record per document ID.
-
-| Function | Description |
-| --- | --- |
-| `registerDocument(string docId, bytes32 hash, uint256 version)` | Register (or add a new version of) a document's hash and metadata. |
-| `getDocument(string docId)` | Return the latest stored record (hash, version, uploader, timestamp) for a document. |
-| `verifyDocument(string docId, bytes32 hash)` | Return `true` if the supplied hash matches the latest on-chain record, else `false`. |
-
-**Event (planned):**
-
-```solidity
-event DocumentRegistered(
-    string  indexed docId,
-    bytes32 hash,
-    uint256 version,
-    address indexed uploader,
-    uint256 timestamp
-);
-```
-
-Records are intended to be **append-only** — new versions are added, not overwritten —
-so the full history remains auditable on-chain.
-
----
-
-## Why Blockchain vs a Conventional Database
-
-A blockchain is **not** a faster or cheaper database. We use it only for the narrow job of
-**tamper-evident integrity proofs**. The comparison below explains the trade-off.
-
-| Property | Conventional Database | Blockchain (VeriRAG) |
-| --- | --- | --- |
-| **Tamper-evident** | No — rows can be edited in place with no trace | Yes — altering a record breaks the chain / is detectable |
-| **Append-only history** | Only if deliberately enforced; still bypassable by an admin | Yes — by design |
-| **Independently verifiable** | No — you must trust the database operator | Yes — anyone can verify a hash against the ledger |
-| **Single admin can rewrite history** | Yes | No — no single party can silently rewrite past records |
-| **Stores document content** | Yes | No — only hashes + metadata (content stays off-chain) |
-| **Cost per write** | Negligible | Gas cost per transaction |
-
-### Limitations (stated honestly)
-
-- **Gas / cost.** Every on-chain write costs gas. On a public network this adds real,
-  recurring cost; this prototype avoids that by using a local chain.
-- **Privacy.** Hashes and metadata are public on-chain. Document IDs and timestamps may
-  leak information even though content stays off-chain.
-- **Integrity, not truthfulness.** VeriRAG proves a document is **unchanged since it was
-  registered**. It does **not** prove the document was correct, accurate, or truthful in
-  the first place.
-- **Garbage-in.** If a wrong document is registered, VeriRAG will faithfully verify the
-  wrong document.
-- **Local chain only.** This prototype targets a **local Hardhat network**. It is not
-  deployed to a public testnet or mainnet.
-
----
-
-## Tech Stack
-
-| Layer | Technologies |
-| --- | --- |
-| **Frontend** | React (Vite), Tailwind CSS, ethers.js, MetaMask |
-| **Backend** | FastAPI (Python), web3.py |
-| **AI / RAG** | LangChain, FAISS, sentence embeddings, an LLM API |
-| **Blockchain** | Solidity, Hardhat (local Ethereum network) |
-
----
-
-## Project Structure
+The React frontend talks to the FastAPI backend over REST and to Supabase for sign-in.
 
 ```
-verirag/
-├── frontend/     # React (Vite) + Tailwind UI, ethers.js + MetaMask  [Planned]
-├── backend/      # FastAPI service, web3.py, RAG pipeline             [Planned]
-├── contracts/    # Solidity contracts + Hardhat project               [Planned]
-├── docs/         # Report, diagrams, poster, design notes             [Planned]
-├── README.md
-└── .gitignore
+Browser (React)  ──REST──▶  FastAPI backend  ──▶  SQLite + file storage
+      │                          │
+      └──▶ Supabase Auth         └──▶ Gemini (embeddings, answers) / Grok (fallback)
 ```
 
----
+**Registration.** The browser hashes the file and uploads it. The backend hashes the received bytes, stores the file and the hash, extracts the text, splits it into chunks of about 500 words with a 50-word overlap, embeds each chunk and stores it.
 
-## Getting Started
+**Question and verification.**
 
-> **Planned.** These are placeholder setup steps. Commands and scripts do not exist yet
-> and will be filled in as each component is implemented.
+1. The question is checked for length and prompt-injection patterns.
+2. It is embedded and compared with every stored chunk; chunks below the relevance threshold (0.60) are dropped. If nothing qualifies the question is declined without calling the model.
+3. For each document among the retrieved chunks, the backend reads the stored file, computes its SHA-256 and compares it with the recorded hash.
+4. The chunks, tagged with their integrity status, are sent to the model with a prompt that restricts the answer to the supplied text and requires citations.
+5. The returned source list is built only from chunks that were actually retrieved and cited, each with its Verified or Modified status.
 
-### Prerequisites (planned)
+**API**
 
-- Node.js 18+ and npm
-- Python 3.10+
-- MetaMask browser extension
-- An LLM API key
+| Endpoint | Function |
+|---|---|
+| `POST /api/documents` | Upload, hash, store and index a document |
+| `GET /api/documents`, `GET /api/documents/{id}` | List or fetch documents with live verification status |
+| `GET /api/documents/{id}/verify` | Re-hash a stored document |
+| `POST /api/documents/{id}/reindex` | Re-run indexing for a failed document |
+| `DELETE /api/documents/{id}` | Remove a document |
+| `POST /api/query` | Ask a question, get an answer with verified sources |
+| `GET /health` | Health check |
 
-### 1. Smart contracts (Hardhat)
+## Project structure
+
+```
+backend/        FastAPI app (app/), system prompt (prompts/), sample documents (documents/)
+frontend/       React + Vite app (src/pages, src/components, src/services, src/utils)
+contracts/      Placeholder for the planned smart contract
+submission/     Screenshots and project report
+```
+
+## Setup and installation
+
+### Prerequisites
+
+- Python 3.11 or newer (developed on 3.13)
+- Node.js 18 or newer
+- A Google Gemini API key from [Google AI Studio](https://aistudio.google.com/) (required)
+- A Supabase project (free tier) for sign-in
+- Optional: an xAI API key for the Grok fallback
+
+### 1. Clone
 
 ```bash
-cd contracts
-npm install
-npx hardhat compile
-npx hardhat node          # start local Ethereum network
-npx hardhat run scripts/deploy.js --network localhost
+git clone https://github.com/Faizanhaider013/verirag.git
+cd verirag
 ```
 
-### 2. Backend (FastAPI)
+### 2. Backend
 
 ```bash
 cd backend
 python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
+.venv\Scripts\activate            # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env             # add LLM API key, contract address, RPC URL
-uvicorn app.main:app --reload
+copy .env.example .env            # macOS/Linux: cp .env.example .env
 ```
 
-### 3. Frontend (React + Vite)
+Edit `backend/.env`:
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `GEMINI_API_KEY` | Yes | Embeddings and answers |
+| `XAI_API_KEY` | No | Grok fallback |
+| `LLM_PROVIDER`, `GEMINI_MODEL`, `GROK_MODEL` | No | Model selection (defaults provided) |
+| `RELEVANCE_THRESHOLD`, `TOP_K` | No | Retrieval tuning |
+| `EXCLUDE_MODIFIED_SOURCES` | No | Set `true` to drop modified documents from answers entirely |
+
+Start the server:
+
+```bash
+uvicorn app.main:app --reload --port 8000
+```
+
+On first start the backend creates its database and indexes three sample documents from `backend/documents/`. Check `http://localhost:8000/health`.
+
+### 3. Supabase
+
+1. Create a project at [supabase.com](https://supabase.com) and enable Email sign-in (Google is optional).
+2. Create a `profiles` table with columns `id` (uuid, references `auth.users`), `full_name` (text), `email` (text) and `role` (text: `admin` or `viewer`).
+3. Copy the project URL and the **publishable** key from Project Settings → API Keys.
+
+### 4. Frontend
 
 ```bash
 cd frontend
 npm install
-cp .env.example .env             # add backend URL, contract address
+copy .env.example .env            # macOS/Linux: cp .env.example .env
+```
+
+Edit `frontend/.env`:
+
+| Variable | Purpose |
+|---|---|
+| `VITE_API_BASE_URL` | Backend URL, `http://localhost:8000` |
+| `VITE_SUPABASE_URL` | Supabase project URL |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key (never the secret key) |
+| `VITE_CHAIN_RPC_URL`, `VITE_CONTRACT_ADDRESS` | Reserved for the planned contract, not used yet |
+
+Start the app:
+
+```bash
 npm run dev
 ```
 
----
+Open `http://localhost:5173`. The backend only accepts browser requests from this address, so keep the frontend on port 5173.
 
-## Roadmap
+### 5. Blockchain network
 
-| Phase | Milestone | Target Date |
-| --- | --- | --- |
-| **Phase 1** | Topic Proposal | Nov 3, 2026 |
-| **Phase 2** | Prototype | Dec 8, 2026 |
-| **Phase 3** | Report | Dec 22, 2026 |
-| **Phase 4** | Poster | 1st week of Jan 2027 |
+Nothing to start. The on-chain layer is simulated in this build, so no node, wallet or testnet is needed.
 
----
+## How to use
 
-## Contributing / Git Workflow
+1. Sign up and log in.
+2. Open **Ask AI** and ask about the sample documents, for example "How long are financial records retained?".
+3. Look at the source card under the answer: it shows the document and a **Verified** badge.
+4. Use **Documents → Register document** to add your own file and see its SHA-256 fingerprint.
+5. To see tamper detection in the chat, edit a stored file under `backend/storage/` and ask again: the source is now **Modified**.
+6. Open **Verification** for the tamper demo and the live file check, or **Compare Documents** from the login page to compare two files.
 
-To keep `main` stable, **never push directly to `main`.** All work happens on feature
-branches and is merged through a reviewed pull request.
+## Screenshots
 
-**Branch naming:** `frontend/<feature>`, `backend/<feature>`, or `contracts/<feature>`.
+Taken from the project running locally.
 
-**Workflow:**
+**Login**
 
-1. Create a branch off the latest `main`.
-2. Commit your work with clear messages.
-3. Push the branch and open a pull request.
-4. The **team lead reviews and merges** the PR into `main`.
+![Login](submission/screenshots/01-login.png)
 
-**Example:**
+**Sign-up**
 
-```bash
-# start from an up-to-date main
-git checkout main
-git pull origin main
+![Sign-up](submission/screenshots/02-signup.png)
 
-# create a feature branch
-git checkout -b frontend/document-upload-ui
+**Home dashboard** — live document and verification counts
 
-# work, then stage and commit
-git add .
-git commit -m "feat(frontend): add document upload form"
+![Home dashboard](submission/screenshots/03-home-dashboard.png)
 
-# push the branch and open a PR
-git push -u origin frontend/document-upload-ui
-# then open a pull request on GitHub for the team lead to review
-```
+**Register a document** — real SHA-256 fingerprint, indexed into the knowledge base (transaction value is simulated)
 
-Please keep pull requests focused and small where possible, and reference the related
-task or phase in the description.
+![Register document](submission/screenshots/04-register-document.png)
 
----
+**Document library**
 
-## Team — Group 9
+![Documents](submission/screenshots/05-documents.png)
 
-UMT Lahore · School of AI · Department of AI/DS
+**Ask AI with a Verified source**
 
-| Name | Student ID | GitHub | Role |
-| --- | --- | --- | --- |
-| M. Faizan Haider (Lead) | S2024332017 | [@Faizanhaider013](https://github.com/Faizanhaider013) | Team Lead, AI/RAG & Backend |
-| Shehzaib Mirza | S2024332016 | [@Shehzaib17](https://github.com/Shehzaib17) | Frontend (React UI) |
-| Hassan Mujtaba | S2024332014 | [@claw751](https://github.com/claw751) | Smart Contracts (Solidity/Hardhat) |
-| M Ali Zain | S2024332034 | zain132ds | Integration, Testing & Documentation |
+![Ask AI verified](submission/screenshots/06-ask-ai-verified.png)
 
----
+**Ask AI after the source file was edited** — the source is flagged Modified and the answer says so
 
-## Data Note
+![Ask AI modified](submission/screenshots/07-ask-ai-modified.png)
 
-This project uses **only synthetic or publicly available data**. No real, private, or
-confidential documents are used for development, testing, or demonstration.
+**Tamper demo** — changing 90 days to 9 days changes the hash
 
----
+![Tamper demo](submission/screenshots/08-verification-tamper-demo.png)
+
+**Document comparison**
+
+![Document comparison](submission/screenshots/09-document-compare.png)
+
+**Blockchain Activity** — simulated data
+
+![Blockchain activity](submission/screenshots/10-blockchain-activity.png)
+
+## Project report
+
+The full report is in [`submission/Project_Report.docx`](submission/Project_Report.docx).
+
+## Limitations and future work
+
+- Deploy a Solidity registry contract (local Hardhat network or a public testnet), write the hash on registration and read it back during verification.
+- Role-based permissions for who may register documents.
+- Replace the deprecated `google-generativeai` SDK with `google-genai`.
+
+## Data note
+
+All sample documents are synthetic and were written for this project.
 
 ## License
 
-Released under the [MIT License](LICENSE).
+MIT — see [LICENSE](LICENSE).
